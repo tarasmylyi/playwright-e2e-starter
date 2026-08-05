@@ -49,9 +49,13 @@ export default tseslint.config(
     },
   },
   {
-    // Page objects describe the page; they never judge it. Keeping expect out of src/
-    // is what stops a page object from quietly becoming a test.
-    files: ['src/**/*.ts'],
+    // Page objects describe the page; they never judge it. Keeping expect out of
+    // these directories is what stops a page object from quietly becoming a test,
+    // where a failure would be reported against a helper instead of a spec.
+    //
+    // src/fixtures is deliberately not in this list: it re-exports expect so that a
+    // spec can import test and expect from one place. It is a barrel, not a subject.
+    files: ['src/pages/**/*.ts', 'src/components/**/*.ts', 'src/api/**/*.ts', 'src/data/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
