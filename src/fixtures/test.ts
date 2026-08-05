@@ -38,6 +38,42 @@ interface WorkerFixtures {
  * and the reason any given line of setup exists drifts out of sight.
  */
 export const test = base.extend<Fixtures, WorkerFixtures>({
+  /**
+   * Collapses CSS transitions and animations to zero duration for every document.
+   *
+   * This is a determinism fix with a specific cause behind it. Playwright will not
+   * click an element whose bounding box is still moving, which is correct -- clicking
+   * mid-flight hits whatever happens to be under the cursor. But the burger menu
+   * slides in, so every logout races an animation, and on a cold or loaded browser
+   * that race is lost: the observed failure was Firefox on a first run, timing out
+   * on a Logout link it had already found and resolved.
+   *
+   * The alternatives were worse. Raising the action timeout would leave the race in
+   * place and just widen the window, so the same test would fail later on a slower
+   * machine. `force: true` would skip actionability altogether, which is how a click
+   * lands on the wrong element and the test still passes.
+   *
+   * Removing the animation removes the race itself. No assertion changes, and no
+   * test here is about how the menu moves.
+   */
+  page: async ({ page }, use) => {
+    await page.addInitScript(() => {
+      const kill = () => {
+        const style = document.createElement('style');
+        style.textContent = `*, *::before, *::after {
+          animation-duration: 0s !important;
+          animation-delay: 0s !important;
+          transition-duration: 0s !important;
+          transition-delay: 0s !important;
+        }`;
+        document.head.appendChild(style);
+      };
+      if (document.head) kill();
+      else document.addEventListener('DOMContentLoaded', kill, { once: true });
+    });
+    await use(page);
+  },
+
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
   },
