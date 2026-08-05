@@ -58,3 +58,23 @@ export const bookingIdListSchema = z.array(z.strictObject({ bookingid: z.number(
 export type Booking = z.infer<typeof bookingSchema>;
 export type CreateBookingResponse = z.infer<typeof createBookingResponseSchema>;
 export type BookingIdList = z.infer<typeof bookingIdListSchema>;
+
+/**
+ * Validates a response body and returns it typed, or throws with the offending
+ * paths and the body that produced them.
+ *
+ * The error message is the whole point. `expect(body).toMatchObject(...)` on a
+ * mangled payload reports one mismatched leaf; this reports every path that failed
+ * plus what actually arrived, which is usually enough to close the question without
+ * reproducing anything.
+ */
+export const parseOrThrow = <T>(schema: z.ZodType<T>, body: unknown, context: string): T => {
+  const result = schema.safeParse(body);
+  if (result.success) return result.data;
+
+  const issues = result.error.issues
+    .map((issue) => `  - ${issue.path.length > 0 ? issue.path.join('.') : '<root>'}: ${issue.message}`)
+    .join('\n');
+
+  throw new Error(`${context} did not match its schema:\n${issues}\n\nReceived:\n${JSON.stringify(body, null, 2)}`);
+};
