@@ -118,8 +118,8 @@ flake should be felt by the person who wrote it, not smoothed over before they n
 
 **5. How flakiness is actually fought here.**
 No hard waits — `page.waitForTimeout` is a lint error, not a code-review comment.
-Web-first assertions everywhere, so waiting is a consequence of asserting rather than a
-separate step. Fresh faker data per test, so nothing collides in parallel. API fixtures
+Auto-retrying assertions everywhere, so waiting is a consequence of asserting rather
+than a separate step. Fresh faker data per test, so nothing collides in parallel. API fixtures
 that clean up after themselves. Zero assertions on shared sandbox state — no total
 counts, no "the first booking", no id this suite did not write, because that sandbox is
 public and periodically wiped. Isolation instead of ordering: no test depends on

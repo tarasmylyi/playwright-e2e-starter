@@ -30,10 +30,11 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         {
-          // Hard sleeps trade a fixed cause for a slower test. Web-first assertions
-          // already retry; anything waitForTimeout would fix, a proper locator fixes better.
+          // Hard sleeps trade a fixed cause for a slower test. Auto-retrying
+          // assertions already wait; anything waitForTimeout would fix, a proper
+          // locator fixes better.
           selector: "CallExpression[callee.property.name='waitForTimeout']",
-          message: 'No hard sleeps. Use a web-first assertion or a locator wait instead.',
+          message: 'No hard sleeps. Use an auto-retrying assertion or a locator wait instead.',
         },
         {
           // Skipping is how a red test quietly stops being red. Quarantine by tag

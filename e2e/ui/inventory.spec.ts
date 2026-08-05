@@ -27,8 +27,8 @@ test('@regression sorting by price low to high genuinely reorders the products',
 
   await inventoryPage.sort.sortBy(SORT_OPTIONS.priceAsc);
 
-  // Web-first assertion on the cheapest product, harvested from the live page. This
-  // is the wait: it retries until the list has re-rendered, with no sleep involved.
+  // An auto-retrying assertion on the cheapest product, harvested from the live
+  // page. This is the wait: it retries until the list has re-rendered, no sleep.
   await expect(inventoryPage.itemPrices.first()).toHaveText('$7.99');
   await expect(inventoryPage.sort.activeOption).toHaveText('Price (low to high)');
 
