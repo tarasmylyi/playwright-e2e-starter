@@ -1,0 +1,5 @@
+# Lint, format and typecheck only. The suite itself is not run here on purpose:
+# it talks to two live public targets, so a pre-commit hook that ran it would make
+# committing depend on someone else's uptime. CI is where the suite runs.
+npx lint-staged
+npm run typecheck
