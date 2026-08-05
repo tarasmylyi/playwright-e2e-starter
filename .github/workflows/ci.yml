@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Lint, format and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  test:
+    name: ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    strategy:
+      # One red browser must not hide the state of the other three.
+      fail-fast: false
+      matrix:
+        include:
+          - project: chromium
+            browsers: chromium
+          - project: firefox
+            # The setup project this one depends on runs in Chromium, so the Firefox
+            # leg needs both binaries. Installing only firefox here fails at the
+            # dependency, several confusing minutes in.
+            browsers: chromium firefox
+          - project: webkit
+            browsers: chromium webkit
+          - project: a11y
+            browsers: chromium
+          - project: api
+            # This project launches no browser. Chromium is installed anyway so the
+            # leg keeps working if a spec under e2e/api ever needs a page.
+            browsers: chromium
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Key the browser cache on the version actually resolved by the lockfile, not
+      # on the range in package.json. Those two drift the moment Dependabot opens a PR.
+      - name: Resolve the installed Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
+
+      # --with-deps runs unconditionally, cache hit or not. The cache restores browser
+      # binaries but not the apt packages they link against, and WebKit on Ubuntu will
+      # not start without them. Making this step conditional on a cache miss is a
+      # popular optimisation that breaks the webkit leg roughly every other week.
+      - name: Install browsers and system dependencies
+        run: npx playwright install --with-deps ${{ matrix.browsers }}
+
+      # Quarantined tests are excluded here and run in their own job below, so a
+      # documented product defect can never turn this build red.
+      - name: Run tests
+        run: npx playwright test --project=${{ matrix.project }} --grep-invert @known-defect
+
+      - name: Upload blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.project }}
+          path: blob-report/
+          retention-days: 7
+
+  merge-report:
+    name: Merge reports
+    if: ${{ always() }}
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Download all blob reports
+        uses: actions/download-artifact@v5
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+
+      # One HTML report covering every project, instead of five partial ones.
+      - name: Merge into a single HTML report
+        run: npx playwright merge-reports --reporter html ./all-blob-reports
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+
+      - name: Upload the merged report as a Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: playwright-report/
+
+  deploy-report:
+    name: Publish report to Pages
+    # Pages only serves from the default branch, so pull requests build the report
+    # and stop there.
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    needs: merge-report
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  known-defect:
+    name: Known defects (expected to fail)
+    needs: test
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    # This job is *meant* to be red. It exists so the documented defect is backed by
+    # a live run and a downloadable trace rather than by a paragraph in the README.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Resolve the installed Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install browsers and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      # --retries=1 is load-bearing. With trace: 'on-first-retry' and no retry, a
+      # failing test produces no trace at all, and the evidence this job exists to
+      # publish would silently be an empty directory.
+      - name: Run quarantined tests
+        run: npx playwright test --grep @known-defect --retries=1
+
+      - name: Upload failure traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: known-defect-traces
+          path: test-results/
+          retention-days: 7
