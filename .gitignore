@@ -12,6 +12,9 @@ blob-report/
 playwright/.cache/
 /.auth/
 
+# Local working notes
+notes/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db
