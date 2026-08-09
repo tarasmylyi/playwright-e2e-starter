@@ -86,8 +86,35 @@ export class HeaderComponent {
 
   async logout(): Promise<void> {
     await test.step('Log out via the burger menu', async () => {
-      await this.openMenu();
-      await this.logoutLink.click();
+      const deadline = Date.now() + 30_000;
+
+      for (;;) {
+        await this.openMenu();
+
+        // Retrying the pair, rather than either half on its own.
+        //
+        // Under load WebKit does not drop the first click on the toggle, it *delays*
+        // it. The reopen above then lands while that delayed click is still queued,
+        // both get processed back to back, and the menu opens and shuts again -- after
+        // openMenu() has already returned. The symptom is this click waiting out its
+        // whole timeout on a menu that is closed in the failure snapshot.
+        //
+        // This loop converges because openMenu() returns without clicking when the
+        // menu is already open, so it can never be the thing that toggles it shut.
+        const clicked = await this.logoutLink.click({ timeout: 3_000 }).then(
+          () => true,
+          () => false,
+        );
+        if (clicked) return;
+
+        if (Date.now() > deadline) {
+          throw new Error(
+            'Could not click Logout within 30s: the burger menu kept closing again ' +
+              'before the click landed. The link was found each time, so this is a ' +
+              'timing problem in the menu rather than a locator problem.',
+          );
+        }
+      }
     });
   }
 }
