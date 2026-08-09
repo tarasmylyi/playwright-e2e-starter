@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint declares a peer range of typescript ">=4.8.4 <6.1.0", so a
+      # major typescript bump makes `npm ci` unresolvable and takes the whole grouped
+      # PR down at install time -- which is exactly what happened when Dependabot
+      # proposed 5.9 -> 7.0. Majors stay a manual decision until typescript-eslint
+      # widens that range; minors and patches still flow through automatically.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
     groups:
       # Playwright's test runner and its browser bundle are versioned together;
       # splitting them across two PRs produces one that cannot pass.
