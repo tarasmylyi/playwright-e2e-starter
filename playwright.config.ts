@@ -5,10 +5,16 @@ import { env, isCI, STORAGE_STATE } from './src/config/env.js';
  * One project per test directory. The mapping is explicit rather than inferred so
  * that adding a spec cannot silently make it run three times in three browsers, or
  * not at all.
+ *
+ * Health checks are project dependencies, not a global setup. A global setup runs
+ * once for the whole invocation and can only see every configured project, never the
+ * ones actually selected -- so it inevitably probes services the run will never call,
+ * and a booking API being asleep fails a Chromium run about a web shop. Expressing
+ * the check as a dependency lets Playwright resolve it per project: `--project=api`
+ * checks the API and nothing else.
  */
 export default defineConfig({
   testDir: './e2e',
-  globalSetup: './global-setup.ts',
 
   fullyParallel: true,
   // A stray `.only` that reaches CI turns a green badge into a lie about coverage.
@@ -44,9 +50,20 @@ export default defineConfig({
   },
 
   projects: [
+    // Health checks. No browser: both are plain HTTP probes.
+    {
+      name: 'preflight-ui',
+      testMatch: /e2e[\\/]preflight[\\/]ui\.preflight\.ts$/,
+    },
+    {
+      name: 'preflight-api',
+      testMatch: /e2e[\\/]preflight[\\/]api\.preflight\.ts$/,
+    },
+
     {
       name: 'setup',
       testMatch: /e2e[\\/]setup[\\/].*\.setup\.ts$/,
+      dependencies: ['preflight-ui'],
       use: { ...devices['Desktop Chrome'] },
     },
 
@@ -75,6 +92,7 @@ export default defineConfig({
       // worker would buy nothing.
       name: 'api',
       testMatch: /e2e[\\/]api[\\/].*\.spec\.ts$/,
+      dependencies: ['preflight-api'],
     },
 
     {
@@ -89,11 +107,13 @@ export default defineConfig({
 
     {
       // Quarantined tests that assert correct behaviour the target does not deliver.
-      // Deliberately no `storageState` and no `dependencies`: these specs choose
-      // their own persona (one of them needs a broken one) and must not inherit a
-      // session belonging to standard_user.
+      // Deliberately no `storageState`: these specs choose their own persona (one of
+      // them needs a broken one) and must not inherit a session belonging to
+      // standard_user. The UI health check still applies -- a quarantined test should
+      // fail for its documented defect, not because the site was down.
       name: 'known-defect',
       testMatch: /e2e[\\/]known-defect[\\/].*\.spec\.ts$/,
+      dependencies: ['preflight-ui'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

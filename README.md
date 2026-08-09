@@ -4,14 +4,14 @@
 [![Live test report](https://img.shields.io/badge/report-live%20on%20GitHub%20Pages-blue)](https://tarasmylyi.github.io/playwright-e2e-starter/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A working Playwright + TypeScript end-to-end suite covering a web shop and a REST API,
-both of them live public demo services. It is written for engineers and hiring managers
-who want to see how someone structures a suite, decides what to assert, and keeps it
-from going flaky — not for someone counting tests. Twenty tests, every one of which
-fails if the thing it describes stops working, and one that fails on purpose because
-the product it tests has a real defect.
+A test suite built to show how it was decided, not just what it covers. Playwright and
+TypeScript against a live web shop and a live REST API, written for people who want to
+see how a suite is structured, what is worth asserting, and what keeps it from going
+flaky — not for anyone counting tests. Twenty tests, every one of which fails if the
+thing it describes stops working, and one that fails on purpose because the target has
+a real defect.
 
-![The merged HTML report: 38 passing runs across chromium, firefox, webkit and the API project](docs/media/report.png)
+![The merged HTML report: 40 passing runs across chromium, firefox, webkit, the API project and the per-target health checks](docs/media/report.png)
 
 ## Quick start
 
@@ -48,6 +48,7 @@ No `.env` is needed. Both targets are public and the defaults are baked in; copy
 
 ```
 e2e/
+  preflight/                 per-target health checks, wired as project dependencies
   setup/auth.setup.ts        one UI login, saved as storageState
   ui/                        9 tests, run on chromium + firefox + webkit
   api/                       9 tests, no browser
@@ -61,7 +62,6 @@ src/
   fixtures/test.ts           test.extend<>() — page objects + worker-scoped API client
   config/env.ts              the only place that reads the environment
 playwright.config.ts         one project per test directory
-global-setup.ts              health-checks both targets, fails fast and explains why
 ```
 
 **Locator policy.** Role and accessible name first (`getByRole`, `getByLabel`,
@@ -135,6 +135,17 @@ _correct_ behaviour, and keeps failing honestly. CI runs the main suite with
 `continue-on-error` job that uploads the trace — so the defect is backed by a live run
 and a downloadable artefact instead of a paragraph in a document.
 
+**7. Somebody else's outage is not a defect in your code.**
+The API target runs on a free dyno: it sleeps, and sometimes it is simply down. Treated
+naively that becomes a red build, and a red build is read as "this code is broken" long
+before anyone opens the logs. Two things stop that. `global-setup` derives which targets
+to probe from the projects actually selected, so a booking API being asleep can no longer
+fail a Chromium run about a web shop — a class of false signal that is easy to ship and
+very confusing to receive. And the API leg in CI probes the dependency first, retrying
+across a cold start, then either runs the tests in full or does not run them and says so
+in the job summary. What it never does is weaken an assertion: the choice is between a
+real result and an explicit absence of one, never a green tick that was not earned.
+
 ## Trade-offs I deliberately did not make
 
 **No sharding.** The whole suite finishes in well under two minutes; splitting it across
@@ -153,6 +164,10 @@ place where unrelated helpers accumulate until every page object depends on all 
 
 ## What I do for clients
 
+- **Design the testing system** — what's worth automating and what isn't, how the suite
+  is structured so it survives the next six months of change, where the CI gate goes, and
+  what a failure has to tell you. The rest of this README is what that looks like in
+  practice.
 - **Build an end-to-end suite from zero** — UI, API, or both — structured so it stays
   maintainable after I hand it over.
 - **Rescue a flaky suite.** Find the actual causes, fix them, and report what was
