@@ -11,7 +11,7 @@ from going flaky — not for someone counting tests. Twenty tests, every one of 
 fails if the thing it describes stops working, and one that fails on purpose because
 the product it tests has a real defect.
 
-![Smoke suite running green](docs/media/demo.gif)
+![The merged HTML report: 38 passing runs across chromium, firefox, webkit and the API project](docs/media/report.png)
 
 ## Quick start
 
@@ -43,8 +43,6 @@ No `.env` is needed. Both targets are public and the defaults are baked in; copy
 | `npm run report`          | Opens the last HTML report                                       |
 
 </details>
-
-![The merged HTML report](docs/media/report.png)
 
 ## Project structure
 
